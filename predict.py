@@ -244,7 +244,7 @@ def predict_bracket(
         # Cinderella detection
         cinderellas = simulator.identify_cinderellas(bracket_teams, n_sims=min(n_sims, 1000))
         if cinderellas:
-            print("\n🌟 CINDERELLA ALERTS:")
+            print("\n CINDERELLA ALERTS:")
             for c in cinderellas:
                 print(
                     f"  {c['alert_level']} {c['team']} — "

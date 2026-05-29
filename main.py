@@ -10,9 +10,8 @@ from predict import predict_success, predict_bracket, predict_future
 
 SAVED_MODELS_DIR = "saved_models"
 
-# sees if models were previously trained
-def check_models_exist():
-    """Check if trained models are available."""
+def check_models_exist() -> bool:
+    """Check if all three trained models are saved to disk."""
     models = [
         "model_a_tournament_success.pt",
         "model_b_matchup.pt",
@@ -29,10 +28,11 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python main.py                         # Full pipeline
-  python main.py --train-only            # Train all models
-  python main.py --predict-only --year 2025  # Predict 2025 tournament
-  python main.py --year 2025 --sims 10000    # Monte Carlo bracket
+  python main.py                              # Full pipeline (skips training if models exist)
+  python main.py --train-only                 # Train all models
+  python main.py --force-retrain              # Force retrain even if models exist
+  python main.py --predict-only --year 2025   # Predict 2025 tournament
+  python main.py --year 2025 --sims 10000     # Monte Carlo bracket
   python main.py --predict-only --future --team "Duke"  # Future prediction
         """,
     )
@@ -43,6 +43,10 @@ Examples:
     )
     parser.add_argument(
         "--predict-only", action="store_true", help="Only run predictions"
+    )
+    parser.add_argument(
+        "--force-retrain", action="store_true",
+        help="Retrain models even if saved_models/ already has weights"
     )
 
     # Training options
@@ -69,10 +73,8 @@ Examples:
 
     # Data
     parser.add_argument("--data-path", type=str, default=None, help="Dataset path")
-
     args = parser.parse_args()
 
-   
     print("=" * 60)
     print(" MARCH MADNESS NEURAL NETWORK PREDICTION SYSTEM")
     print("=" * 60)
@@ -82,42 +84,48 @@ Examples:
 
     start_time = time.time()
 
-    # load data from kaggle
-    print("Loading dataset...")
+    print(" Loading dataset...")
     pipeline = DataPipeline(dataset_path=args.data_path)
     pipeline.load_and_prepare()
 
-    # train models
     if not args.predict_only:
-        print("\n Training neural networks...")
+        models_ready = check_models_exist()
 
-        model_a = train_model_a(
-            pipeline,
-            epochs=args.epochs,
-            batch_size=args.batch_size,
-            lr=args.lr,
-            cross_validate=not args.no_cv,
-        )
+        if models_ready and not args.force_retrain:
+            print("\n Trained models found in saved_models/ — skipping training.")
+            print("   Run with --force-retrain to retrain from scratch.\n")
+        else:
+            if args.force_retrain and models_ready:
+                print("\n --force-retrain specified — retraining from scratch...")
+            else:
+                print("\n No saved models found — training neural networks...")
 
-        model_b = train_model_b(
-            pipeline,
-            epochs=args.epochs,
-            batch_size=min(args.batch_size, 32),
-            lr=args.lr,
-            cross_validate=not args.no_cv,
-        )
+            train_model_a(
+                pipeline,
+                epochs=args.epochs,
+                batch_size=args.batch_size,
+                lr=args.lr,
+                cross_validate=not args.no_cv,
+            )
 
-        model_c = train_model_c(
-            pipeline,
-            epochs=args.epochs,
-            batch_size=min(args.batch_size, 32),
-            lr=args.lr,
-        )
-        
-    # predict models
+            train_model_b(
+                pipeline,
+                epochs=args.epochs,
+                batch_size=min(args.batch_size, 32),
+                lr=args.lr,
+                cross_validate=not args.no_cv,
+            )
+
+            train_model_c(
+                pipeline,
+                epochs=args.epochs,
+                batch_size=min(args.batch_size, 32),
+                lr=args.lr,
+            )
+
     if not args.train_only:
-        if not check_models_exist() and args.predict_only:
-            print("\n ERROR: Trained models not found in saved_models/")
+        if not check_models_exist():
+            print("\n❌ ERROR: Trained models not found in saved_models/")
             print("  Run training first: python main.py --train-only")
             sys.exit(1)
 
